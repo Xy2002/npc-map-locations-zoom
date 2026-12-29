@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package mod zip
+        run: |
+          set -e
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="3.5.2-zoom.1"; fi
+          mkdir -p out/NPCMapLocations/assets out/NPCMapLocations/i18n
+          base64 -d dist/NPCMapLocations.dll.b64 > out/NPCMapLocations/NPCMapLocations.dll
+          cp NPCMapLocations/assets/data.json out/NPCMapLocations/assets/
+          curl -fsSL -o out/NPCMapLocations/assets/buildings.png \
+            https://raw.githubusercontent.com/Bouhm/stardew-valley-mods/main/NPCMapLocations/assets/buildings.png
+          cp NPCMapLocations/i18n/*.json out/NPCMapLocations/i18n/
+          cat > out/NPCMapLocations/manifest.json <<EOF
+          {
+              "Name": "NPC Map Locations (zoom fork)",
+              "Author": "Bouhm (fork: local zoom patch)",
+              "Version": "$VERSION",
+              "MinimumApiVersion": "4.1.10",
+              "Description": "Shows NPCs and farmers on a modified map page for accurate tracking. Fork adds mouse-wheel zoom, drag pan and right-click reset on the world map page.",
+              "UniqueID": "Bouhm.NPCMapLocations",
+              "EntryDll": "NPCMapLocations.dll"
+          }
+          EOF
+          cd out && zip -r "../NPCMapLocations-$VERSION.zip" NPCMapLocations
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NPCMapLocations
+          path: NPCMapLocations-*.zip
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" NPCMapLocations-*.zip \
+            --title "NPC Map Locations $GITHUB_REF_NAME" \
+            --notes "Zoom fork of NPC Map Locations 3.5.2: mouse-wheel zoom (1x-3x), drag pan, right-click reset on the world map page. Unzip into Mods, keep your config.json."
